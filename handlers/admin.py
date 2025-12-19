@@ -281,6 +281,72 @@ async def cancel_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     return ConversationHandler.END
 
 
+async def toggle_registration(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Переключает состояние регистрации (включено/выключено).
+    Доступна только администраторам.
+    """
+    user_id = update.effective_user.id
+    admin_ids = context.bot_data.get('admin_ids', [])
+
+    logger.info(f"[TOGGLE_REG] Попытка переключить регистрацию: {get_user_info(update)}")
+
+    # Проверка прав доступа
+    if user_id not in admin_ids:
+        logger.warning(f"[TOGGLE_REG] Отказ в доступе (не в списке админов): {get_user_info(update)}")
+        await update.message.reply_text(
+            "У вас нет доступа к этой команде."
+        )
+        return
+
+    logger.info(f"[TOGGLE_REG] Доступ разрешён: {get_user_info(update)}")
+
+    db_path = context.bot_data.get('db_path')
+
+    # Получаем текущее состояние
+    is_enabled = await queries.is_registration_enabled(db_path)
+
+    # Переключаем состояние
+    new_state = '0' if is_enabled else '1'
+    await queries.set_setting(db_path, 'registration_enabled', new_state)
+
+    status_text = "включена" if new_state == '1' else "выключена"
+    icon = "✅" if new_state == '1' else "🔒"
+
+    logger.info(f"[TOGGLE_REG] Регистрация {status_text} пользователем {get_user_info(update)}")
+
+    await update.message.reply_text(
+        f"{icon} <b>Регистрация {status_text}</b>\n\n"
+        f"Текущий статус: {'пользователи могут регистрироваться' if new_state == '1' else 'регистрация закрыта'}",
+        parse_mode='HTML'
+    )
+
+
+async def registration_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Показывает текущий статус регистрации.
+    Доступна только администраторам.
+    """
+    user_id = update.effective_user.id
+    admin_ids = context.bot_data.get('admin_ids', [])
+
+    if user_id not in admin_ids:
+        await update.message.reply_text("У вас нет доступа к этой команде.")
+        return
+
+    db_path = context.bot_data.get('db_path')
+    is_enabled = await queries.is_registration_enabled(db_path)
+
+    status_text = "включена" if is_enabled else "выключена"
+    icon = "✅" if is_enabled else "🔒"
+
+    await update.message.reply_text(
+        f"{icon} <b>Статус регистрации:</b> {status_text}\n\n"
+        f"Используйте /toggle_registration для изменения.",
+        parse_mode='HTML'
+    )
+
+
 def create_broadcast_conversation_handler() -> ConversationHandler:
     """
     Создаёт и возвращает ConversationHandler для рассылки.

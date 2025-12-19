@@ -45,6 +45,18 @@ async def start_registration(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     logger.info(f"[START] Пользователь начал регистрацию: {get_user_info(update)}")
 
+    # Проверка, включена ли регистрация
+    is_registration_enabled = await queries.is_registration_enabled(db_path)
+    if not is_registration_enabled:
+        logger.info(f"[START] Регистрация закрыта для пользователя: {get_user_info(update)}")
+        await update.message.reply_text(
+            "🔒 <b>Регистрация закрыта</b>\n\n"
+            "В данный момент регистрация на хакатон закрыта.\n"
+            "Пожалуйста, следите за объявлениями.",
+            parse_mode='HTML'
+        )
+        return ConversationHandler.END
+
     # Проверка существующей регистрации
     existing = await queries.get_participant_by_telegram_id(db_path, user_id)
     if existing:

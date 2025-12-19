@@ -23,9 +23,40 @@ CREATE TABLE IF NOT EXISTS participants (
     FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    is_active INTEGER DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS task_submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER NOT NULL,
+    participant_id INTEGER NOT NULL,
+    submission_text TEXT,
+    submission_file_id TEXT,
+    status TEXT DEFAULT 'pending',
+    submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+    FOREIGN KEY (participant_id) REFERENCES participants(id) ON DELETE CASCADE,
+    UNIQUE(task_id, participant_id)
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE INDEX IF NOT EXISTS idx_team_code ON teams(code);
 CREATE INDEX IF NOT EXISTS idx_telegram_id ON participants(telegram_id);
 CREATE INDEX IF NOT EXISTS idx_team_id ON participants(team_id);
+CREATE INDEX IF NOT EXISTS idx_task_id ON task_submissions(task_id);
+CREATE INDEX IF NOT EXISTS idx_participant_id ON task_submissions(participant_id);
+
+INSERT OR IGNORE INTO settings (key, value) VALUES ('registration_enabled', '1');
 """
 
 

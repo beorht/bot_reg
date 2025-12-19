@@ -311,3 +311,267 @@ async def get_all_telegram_ids(db_path: str) -> List[int]:
         )
         rows = await cursor.fetchall()
         return [row['telegram_id'] for row in rows]
+
+
+# === НАСТРОЙКИ ===
+
+async def get_setting(db_path: str, key: str) -> Optional[str]:
+    """
+    Получает значение настройки по ключу.
+
+    Args:
+        db_path: Путь к БД
+        key: Ключ настройки
+
+    Returns:
+        Optional[str]: Значение настройки или None
+    """
+    async with get_db_connection(db_path) as db:
+        cursor = await db.execute(
+            "SELECT value FROM settings WHERE key = ?",
+            (key,)
+        )
+        row = await cursor.fetchone()
+        return row['value'] if row else None
+
+
+async def set_setting(db_path: str, key: str, value: str) -> bool:
+    """
+    Устанавливает значение настройки.
+
+    Args:
+        db_path: Путь к БД
+        key: Ключ настройки
+        value: Значение настройки
+
+    Returns:
+        bool: True если успешно
+    """
+    async with get_db_connection(db_path) as db:
+        await db.execute(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
+            (key, value)
+        )
+        return True
+
+
+async def is_registration_enabled(db_path: str) -> bool:
+    """
+    Проверяет, включена ли регистрация.
+
+    Returns:
+        bool: True если регистрация включена
+    """
+    value = await get_setting(db_path, 'registration_enabled')
+    return value == '1' if value else True
+
+
+# === ЗАДАНИЯ ===
+
+async def create_task(db_path: str, title: str, description: str) -> int:
+    """
+    Создаёт новое задание.
+
+    Args:
+        db_path: Путь к БД
+        title: Название задания
+        description: Описание задания
+
+    Returns:
+        int: ID созданного задания
+    """
+    async with get_db_connection(db_path) as db:
+        cursor = await db.execute(
+            "INSERT INTO tasks (title, description, is_active) VALUES (?, ?, 1)",
+            (title, description)
+        )
+        return cursor.lastrowid
+
+
+async def get_task_by_id(db_path: str, task_id: int) -> Optional[Dict[str, Any]]:
+    """
+    Получает задание по ID.
+
+    Args:
+        db_path: Путь к БД
+        task_id: ID задания
+
+    Returns:
+        Optional[Dict]: Данные задания или None
+    """
+    async with get_db_connection(db_path) as db:
+        cursor = await db.execute(
+            "SELECT id, title, description, is_active, created_at FROM tasks WHERE id = ?",
+            (task_id,)
+        )
+        row = await cursor.fetchone()
+        return dict(row) if row else None
+
+
+async def get_all_active_tasks(db_path: str) -> List[Dict[str, Any]]:
+    """
+    Получает все активные задания.
+
+    Returns:
+        List[Dict]: Список активных заданий
+    """
+    async with get_db_connection(db_path) as db:
+        cursor = await db.execute(
+            "SELECT id, title, description, is_active, created_at FROM tasks WHERE is_active = 1 ORDER BY created_at DESC"
+        )
+        rows = await cursor.fetchall()
+        return [dict(row) for row in rows]
+
+
+async def get_all_tasks(db_path: str) -> List[Dict[str, Any]]:
+    """
+    Получает все задания (включая неактивные).
+
+    Returns:
+        List[Dict]: Список всех заданий
+    """
+    async with get_db_connection(db_path) as db:
+        cursor = await db.execute(
+            "SELECT id, title, description, is_active, created_at FROM tasks ORDER BY created_at DESC"
+        )
+        rows = await cursor.fetchall()
+        return [dict(row) for row in rows]
+
+
+async def deactivate_task(db_path: str, task_id: int) -> bool:
+    """
+    Деактивирует задание.
+
+    Args:
+        db_path: Путь к БД
+        task_id: ID задания
+
+    Returns:
+        bool: True если успешно
+    """
+    async with get_db_connection(db_path) as db:
+        await db.execute(
+            "UPDATE tasks SET is_active = 0 WHERE id = ?",
+            (task_id,)
+        )
+        return True
+
+
+async def activate_task(db_path: str, task_id: int) -> bool:
+    """
+    Активирует задание.
+
+    Args:
+        db_path: Путь к БД
+        task_id: ID задания
+
+    Returns:
+        bool: True если успешно
+    """
+    async with get_db_connection(db_path) as db:
+        await db.execute(
+            "UPDATE tasks SET is_active = 1 WHERE id = ?",
+            (task_id,)
+        )
+        return True
+
+
+# === ПРИНЯТИЕ ЗАДАНИЙ ===
+
+async def submit_task(
+    db_path: str,
+    task_id: int,
+    participant_id: int,
+    submission_text: Optional[str] = None,
+    submission_file_id: Optional[str] = None
+) -> int:
+    """
+    Отправляет решение задания.
+
+    Args:
+        db_path: Путь к БД
+        task_id: ID задания
+        participant_id: ID участника
+        submission_text: Текст решения
+        submission_file_id: ID файла в Telegram
+
+    Returns:
+        int: ID отправленного решения
+    """
+    async with get_db_connection(db_path) as db:
+        cursor = await db.execute(
+            "INSERT OR REPLACE INTO task_submissions (task_id, participant_id, submission_text, submission_file_id, status, submitted_at) "
+            "VALUES (?, ?, ?, ?, 'pending', CURRENT_TIMESTAMP)",
+            (task_id, participant_id, submission_text, submission_file_id)
+        )
+        return cursor.lastrowid
+
+
+async def get_participant_submission(
+    db_path: str,
+    task_id: int,
+    participant_id: int
+) -> Optional[Dict[str, Any]]:
+    """
+    Получает решение участника для конкретного задания.
+
+    Args:
+        db_path: Путь к БД
+        task_id: ID задания
+        participant_id: ID участника
+
+    Returns:
+        Optional[Dict]: Данные решения или None
+    """
+    async with get_db_connection(db_path) as db:
+        cursor = await db.execute(
+            "SELECT id, task_id, participant_id, submission_text, submission_file_id, status, submitted_at "
+            "FROM task_submissions WHERE task_id = ? AND participant_id = ?",
+            (task_id, participant_id)
+        )
+        row = await cursor.fetchone()
+        return dict(row) if row else None
+
+
+async def get_task_submissions(db_path: str, task_id: int) -> List[Dict[str, Any]]:
+    """
+    Получает все решения для задания.
+
+    Args:
+        db_path: Путь к БД
+        task_id: ID задания
+
+    Returns:
+        List[Dict]: Список решений
+    """
+    async with get_db_connection(db_path) as db:
+        cursor = await db.execute(
+            "SELECT ts.id, ts.task_id, ts.participant_id, ts.submission_text, ts.submission_file_id, "
+            "ts.status, ts.submitted_at, p.first_name, p.last_name, p.telegram_id "
+            "FROM task_submissions ts "
+            "JOIN participants p ON ts.participant_id = p.id "
+            "WHERE ts.task_id = ? ORDER BY ts.submitted_at DESC",
+            (task_id,)
+        )
+        rows = await cursor.fetchall()
+        return [dict(row) for row in rows]
+
+
+async def get_participant_id_by_telegram_id(db_path: str, telegram_id: int) -> Optional[int]:
+    """
+    Получает ID участника по Telegram ID.
+
+    Args:
+        db_path: Путь к БД
+        telegram_id: Telegram ID пользователя
+
+    Returns:
+        Optional[int]: ID участника или None
+    """
+    async with get_db_connection(db_path) as db:
+        cursor = await db.execute(
+            "SELECT id FROM participants WHERE telegram_id = ?",
+            (telegram_id,)
+        )
+        row = await cursor.fetchone()
+        return row['id'] if row else None

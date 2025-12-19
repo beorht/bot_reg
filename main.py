@@ -2,13 +2,27 @@ import logging
 from logging.handlers import RotatingFileHandler
 import os
 from telegram import Update
-from telegram.ext import Application, CommandHandler
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler
 
 from utils.config import load_config
 from database.models import initialize_database
 from handlers.registration import create_conversation_handler
-from handlers.admin import admin_command, create_broadcast_conversation_handler
+from handlers.admin import (
+    admin_command,
+    create_broadcast_conversation_handler,
+    toggle_registration,
+    registration_status
+)
 from handlers.common import help_command
+from handlers.tasks import (
+    create_task_conversation_handler,
+    create_submit_task_conversation_handler,
+    list_tasks,
+    list_all_tasks_admin,
+    view_task_submissions,
+    view_task_callback,
+    back_to_tasks_callback
+)
 
 
 def setup_logging(log_file_path: str):
@@ -124,8 +138,29 @@ def main():
         broadcast_handler = create_broadcast_conversation_handler()
         application.add_handler(broadcast_handler)
 
+        # Регистрация ConversationHandler для создания заданий (админы)
+        create_task_handler = create_task_conversation_handler()
+        application.add_handler(create_task_handler)
+
+        # Регистрация ConversationHandler для отправки решений (участники)
+        submit_task_handler = create_submit_task_conversation_handler()
+        application.add_handler(submit_task_handler)
+
         # Регистрация команды /admin
         application.add_handler(CommandHandler('admin', admin_command))
+
+        # Регистрация команд управления регистрацией
+        application.add_handler(CommandHandler('toggle_registration', toggle_registration))
+        application.add_handler(CommandHandler('registration_status', registration_status))
+
+        # Регистрация команд для заданий
+        application.add_handler(CommandHandler('tasks', list_tasks))
+        application.add_handler(CommandHandler('list_tasks_admin', list_all_tasks_admin))
+        application.add_handler(CommandHandler('task_submissions', view_task_submissions))
+
+        # Регистрация callback handlers для заданий
+        application.add_handler(CallbackQueryHandler(view_task_callback, pattern=r'^view_task_\d+$'))
+        application.add_handler(CallbackQueryHandler(back_to_tasks_callback, pattern=r'^back_to_tasks$'))
 
         # Регистрация команды /help
         application.add_handler(CommandHandler('help', help_command))

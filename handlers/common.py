@@ -33,6 +33,8 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 /start - Начать регистрацию на хакатон
 /cancel - Отменить текущую регистрацию
+/tasks - Просмотр доступных заданий
+/cancel_submit - Отменить отправку решения
 /help - Показать эту справку
 
 Для регистрации используйте команду /start и следуйте инструкциям бота.
@@ -42,8 +44,19 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         help_text += """
 <b>Команды администратора:</b>
 
+<b>Управление регистрацией:</b>
 /admin - Просмотр всех регистраций
-/broadcast - Рассылка сообщения всем зарегистрированным участникам
+/toggle_registration - Включить/выключить регистрацию
+/registration_status - Проверить статус регистрации
+
+<b>Управление заданиями:</b>
+/create_task - Создать новое задание
+/cancel_task - Отменить создание задания
+/list_tasks_admin - Просмотр всех заданий
+/task_submissions <ID> - Просмотр решений для задания
+
+<b>Рассылка:</b>
+/broadcast - Рассылка сообщения всем участникам
 /cancel_broadcast - Отменить текущую рассылку
 """
 
