@@ -23,6 +23,11 @@ from handlers.tasks import (
     view_task_callback,
     back_to_tasks_callback
 )
+from handlers.final_submission import (
+    create_final_submission_conversation_handler,
+    view_all_final_submissions,
+    show_final_menu
+)
 
 
 def setup_logging(log_file_path: str):
@@ -122,6 +127,11 @@ def main():
         logger.info("Загрузка конфигурации...")
         logger.info(f"Конфигурация загружена. Администраторов: {len(config['ADMIN_IDS'])}")
 
+        if config['FINAL_SUBMISSION_DEADLINE']:
+            logger.info(f"Дедлайн отправки итоговых проектов: {config['FINAL_SUBMISSION_DEADLINE'].strftime('%Y-%m-%d %H:%M')}")
+        else:
+            logger.info("Дедлайн отправки итоговых проектов не установлен")
+
         # Создание приложения
         application = Application.builder().token(config['BOT_TOKEN']).post_init(post_init).build()
 
@@ -129,6 +139,7 @@ def main():
         application.bot_data['config'] = config
         application.bot_data['db_path'] = config['DATABASE_PATH']
         application.bot_data['admin_ids'] = config['ADMIN_IDS']
+        application.bot_data['final_deadline'] = config['FINAL_SUBMISSION_DEADLINE']
 
         # Регистрация ConversationHandler для регистрации
         conv_handler = create_conversation_handler(config['DATABASE_PATH'])
@@ -146,6 +157,10 @@ def main():
         submit_task_handler = create_submit_task_conversation_handler()
         application.add_handler(submit_task_handler)
 
+        # Регистрация ConversationHandler для отправки финального проекта
+        final_submission_handler = create_final_submission_conversation_handler()
+        application.add_handler(final_submission_handler)
+
         # Регистрация команды /admin
         application.add_handler(CommandHandler('admin', admin_command))
 
@@ -157,6 +172,12 @@ def main():
         application.add_handler(CommandHandler('tasks', list_tasks))
         application.add_handler(CommandHandler('list_tasks_admin', list_all_tasks_admin))
         application.add_handler(CommandHandler('task_submissions', view_task_submissions))
+
+        # Регистрация команды для отправки финального проекта (участники)
+        application.add_handler(CommandHandler('final', show_final_menu))
+
+        # Регистрация команды для просмотра финальных проектов (админы)
+        application.add_handler(CommandHandler('final_projects', view_all_final_submissions))
 
         # Регистрация callback handlers для заданий
         application.add_handler(CallbackQueryHandler(view_task_callback, pattern=r'^view_task_\d+$'))

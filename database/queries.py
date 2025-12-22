@@ -575,3 +575,74 @@ async def get_participant_id_by_telegram_id(db_path: str, telegram_id: int) -> O
         )
         row = await cursor.fetchone()
         return row['id'] if row else None
+
+
+# === ФИНАЛЬНЫЕ ЗАДАНИЯ КОМАНД ===
+
+async def submit_final_project(
+    db_path: str,
+    team_id: int,
+    participant_id: int,
+    submission_url: str
+) -> int:
+    """
+    Отправляет финальный проект команды.
+
+    Args:
+        db_path: Путь к БД
+        team_id: ID команды
+        participant_id: ID участника, который отправил
+        submission_url: URL финального проекта
+
+    Returns:
+        int: ID отправленного финального проекта
+    """
+    async with get_db_connection(db_path) as db:
+        cursor = await db.execute(
+            "INSERT OR REPLACE INTO final_submissions (team_id, participant_id, submission_url, submitted_at) "
+            "VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
+            (team_id, participant_id, submission_url)
+        )
+        return cursor.lastrowid
+
+
+async def get_final_submission_by_team(db_path: str, team_id: int) -> Optional[Dict[str, Any]]:
+    """
+    Получает финальный проект команды.
+
+    Args:
+        db_path: Путь к БД
+        team_id: ID команды
+
+    Returns:
+        Optional[Dict]: Данные финального проекта или None
+    """
+    async with get_db_connection(db_path) as db:
+        cursor = await db.execute(
+            "SELECT id, team_id, participant_id, submission_url, submitted_at "
+            "FROM final_submissions WHERE team_id = ?",
+            (team_id,)
+        )
+        row = await cursor.fetchone()
+        return dict(row) if row else None
+
+
+async def get_all_final_submissions(db_path: str) -> List[Dict[str, Any]]:
+    """
+    Получает все финальные проекты всех команд.
+
+    Returns:
+        List[Dict]: Список всех финальных проектов с информацией о команде и участнике
+    """
+    async with get_db_connection(db_path) as db:
+        cursor = await db.execute(
+            "SELECT fs.id, fs.team_id, fs.participant_id, fs.submission_url, fs.submitted_at, "
+            "t.name as team_name, t.code as team_code, "
+            "p.first_name, p.last_name, p.telegram_id "
+            "FROM final_submissions fs "
+            "JOIN teams t ON fs.team_id = t.id "
+            "JOIN participants p ON fs.participant_id = p.id "
+            "ORDER BY fs.submitted_at DESC"
+        )
+        rows = await cursor.fetchall()
+        return [dict(row) for row in rows]

@@ -1,5 +1,6 @@
 import os
-from typing import List
+from typing import List, Optional
+from datetime import datetime
 from dotenv import load_dotenv
 
 
@@ -8,7 +9,7 @@ def load_config() -> dict:
     Загрузить и валидировать конфигурацию из .env файла.
 
     Returns:
-        dict: Словарь с конфигурацией (BOT_TOKEN, ADMIN_IDS, DATABASE_PATH, LOG_FILE_PATH)
+        dict: Словарь с конфигурацией (BOT_TOKEN, ADMIN_IDS, DATABASE_PATH, LOG_FILE_PATH, FINAL_SUBMISSION_DEADLINE)
 
     Raises:
         ValueError: Если BOT_TOKEN не найден или ADMIN_IDS имеет неверный формат
@@ -30,9 +31,23 @@ def load_config() -> dict:
     db_path = os.getenv('DATABASE_PATH', 'registration.db')
     log_file_path = os.getenv('LOG_FILE_PATH', 'logs/bot.log')
 
+    # Загрузка дедлайна для отправки итоговых проектов
+    deadline_str = os.getenv('FINAL_SUBMISSION_DEADLINE', '')
+    deadline: Optional[datetime] = None
+    if deadline_str:
+        try:
+            # Формат: YYYY-MM-DD HH:MM
+            deadline = datetime.strptime(deadline_str, '%Y-%m-%d %H:%M')
+        except ValueError:
+            raise ValueError(
+                f"FINAL_SUBMISSION_DEADLINE имеет неверный формат. "
+                f"Используйте формат: YYYY-MM-DD HH:MM (например: 2025-12-22 15:00)"
+            )
+
     return {
         'BOT_TOKEN': bot_token,
         'ADMIN_IDS': admin_ids,
         'DATABASE_PATH': db_path,
-        'LOG_FILE_PATH': log_file_path
+        'LOG_FILE_PATH': log_file_path,
+        'FINAL_SUBMISSION_DEADLINE': deadline
     }

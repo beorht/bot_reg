@@ -35,6 +35,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 /cancel - Отменить текущую регистрацию
 /tasks - Просмотр доступных заданий
 /cancel_submit - Отменить отправку решения
+/final - Отправить итоговый проект команды
 /help - Показать эту справку
 
 Для регистрации используйте команду /start и следуйте инструкциям бота.
@@ -54,6 +55,9 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 /cancel_task - Отменить создание задания
 /list_tasks_admin - Просмотр всех заданий
 /task_submissions <ID> - Просмотр решений для задания
+
+<b>Финальные проекты:</b>
+/final_projects - Просмотр всех финальных проектов команд
 
 <b>Рассылка:</b>
 /broadcast - Рассылка сообщения всем участникам

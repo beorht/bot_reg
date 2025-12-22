@@ -50,11 +50,23 @@ CREATE TABLE IF NOT EXISTS settings (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS final_submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    team_id INTEGER NOT NULL,
+    participant_id INTEGER NOT NULL,
+    submission_url TEXT NOT NULL,
+    submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
+    FOREIGN KEY (participant_id) REFERENCES participants(id) ON DELETE CASCADE,
+    UNIQUE(team_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_team_code ON teams(code);
 CREATE INDEX IF NOT EXISTS idx_telegram_id ON participants(telegram_id);
 CREATE INDEX IF NOT EXISTS idx_team_id ON participants(team_id);
 CREATE INDEX IF NOT EXISTS idx_task_id ON task_submissions(task_id);
 CREATE INDEX IF NOT EXISTS idx_participant_id ON task_submissions(participant_id);
+CREATE INDEX IF NOT EXISTS idx_final_team_id ON final_submissions(team_id);
 
 INSERT OR IGNORE INTO settings (key, value) VALUES ('registration_enabled', '1');
 """

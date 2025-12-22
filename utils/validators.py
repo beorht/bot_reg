@@ -117,3 +117,39 @@ def validate_team_code(code: str) -> Tuple[bool, str]:
         return False, "Код команды должен содержать максимум 10 цифр"
 
     return True, ""
+
+
+def validate_url(url: str) -> Tuple[bool, str]:
+    """
+    Валидирует URL адрес.
+
+    Args:
+        url: URL для валидации
+
+    Returns:
+        Tuple[bool, str]: (is_valid, error_message)
+    """
+    if not url or not url.strip():
+        return False, "URL не может быть пустым"
+
+    url = url.strip()
+
+    if len(url) < 10:
+        return False, "URL слишком короткий"
+
+    if len(url) > 2048:
+        return False, "URL слишком длинный (максимум 2048 символов)"
+
+    # Проверка на наличие протокола http:// или https://
+    url_pattern = re.compile(
+        r'^https?://'  # http:// или https://
+        r'(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+(?:[A-Z]{2,6}\.?|[A-Z0-9-]{2,}\.?)|'  # домен
+        r'localhost|'  # localhost
+        r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'  # или IP
+        r'(?::\d+)?'  # опциональный порт
+        r'(?:/?|[/?]\S+)$', re.IGNORECASE)
+
+    if not url_pattern.match(url):
+        return False, "Некорректный формат URL. URL должен начинаться с http:// или https://"
+
+    return True, ""

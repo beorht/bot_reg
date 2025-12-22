@@ -4,78 +4,179 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a Telegram bot for registering students to a hackathon. The bot is written in Python 3.11+ and handles team-based registration with designated team leaders.
-
-### Registration Flow
-
-1. **User enters full name** (first name and last name in one message, separated by space)
-2. **Role selection**: User chooses whether they are a team leader or team member
-   - **Team Leader**: Receives a special 6-digit numeric team code and is prompted to enter team name
-   - **Team Member**: Must enter the team code received from their team leader
-3. **Team size limit**: Maximum 5 participants per team (including the leader)
-4. **Admin functions**: Administrators (identified by Telegram ID) can view all registration data directly in Telegram
+A Telegram bot for managing hackathon student registration with team-based organization, task management, and admin capabilities. Written in Python 3.11+ using python-telegram-bot library with SQLite persistence.
 
 ## Development Setup
 
-This project uses **UV** for dependency management and **python-telegram-bot** for the Telegram bot implementation.
-
 ```bash
-# Install UV (if not already installed)
+# Install UV package manager (if not already installed)
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
-# Add dependencies
-uv add python-telegram-bot
-
-# Sync dependencies (after cloning)
+# Sync dependencies
 uv sync
+
+# Configure environment (copy and edit .env.example)
+cp .env.example .env
+# Edit .env with your BOT_TOKEN and ADMIN_IDS
 
 # Run the bot
 uv run python main.py
 ```
 
-## Project Configuration
+## Project Structure
 
-- **Python version**: 3.11+ (specified in .python-version)
-- **Package manager**: UV (extremely fast Rust-based package manager)
-- **Bot library**: python-telegram-bot (async Telegram Bot API wrapper)
-
-## Architecture Notes
-
-### Conversation Flow with ConversationHandler
-
-The registration process is a multi-step conversation that should use `ConversationHandler` from `telegram.ext`:
-
-**State definitions:**
-```python
-# Define conversation states
-FULLNAME, ROLE_CHOICE, TEAM_NAME, TEAM_CODE = range(4)
-
-# Team size limit
-MAX_TEAM_SIZE = 5
+```
+bot_reg/
+├── main.py                 # Application entry point, handler registration
+├── database/
+│   ├── models.py          # Schema definitions, DB initialization
+│   └── queries.py         # Database operations (CRUD)
+├── handlers/
+│   ├── registration.py    # ConversationHandler for team registration flow
+│   ├── admin.py          # Admin commands (view data, broadcast, toggle registration)
+│   ├── tasks.py          # Task management system (create, submit, view)
+│   ├── final_submission.py # Final project submission handler
+│   └── common.py         # Shared commands (/help, /cancel)
+└── utils/
+    ├── config.py         # Load and validate .env configuration
+    ├── validators.py     # Input validation (names, team codes, URLs)
+    └── team_code.py      # Generate unique 6-digit numeric team codes
 ```
 
-**Handler structure:**
-- **Entry point**: `/start` command initiates registration
-- **States**:
-  - `FULLNAME`: Collects full name (first name and last name separated by space)
-  - `ROLE_CHOICE`: Presents inline keyboard (Team Leader / Team Member)
-  - `TEAM_NAME`: If leader, collect team name and generate unique 6-digit numeric code
-  - `TEAM_CODE`: If member, validate code, check team capacity, and join team
-- **Fallbacks**: `/cancel` command to exit registration
+## Core Architecture
 
-**Important ConversationHandler settings:**
-- `per_user=True`: Each user has independent conversation state
-- `per_chat=True`: Separate conversations in different chats
-- `persistent=True`: Save conversation state across bot restarts
-- `conversation_timeout`: Auto-cancel inactive registrations
+### Database Schema
 
-### Implementation Considerations
+Six main tables managed via aiosqlite:
 
-- **Team code generation**: 6-digit numeric codes only (e.g., "837429") with collision checking
-- **Team size limit**: Maximum 5 participants per team, checked before joining
-- **Full name input**: First name and last name in one message, validated and split automatically
-- **Admin IDs**: Store in environment variable or config file (never hardcode)
-- **Data persistence**: Use SQLite for simple deployment or PostgreSQL for production
-- **Async/await**: All bot handlers must be async functions
-- **Error handling**: Add error handler to Application for graceful failure recovery
-- **Validation**: Verify team codes exist and team is not full before allowing members to join
+1. **teams** - Team information with unique 6-digit codes
+2. **participants** - User registrations linked to teams
+3. **tasks** - Admin-created assignments for participants
+4. **task_submissions** - Participant solutions (text/file) with UNIQUE constraint per (task_id, participant_id)
+5. **final_submissions** - Team final projects (URLs) with UNIQUE constraint per team_id
+6. **settings** - Key-value pairs (e.g., `registration_enabled`)
+
+All database operations use `get_db_connection()` context manager from `database/models.py` for automatic transaction handling (commit on success, rollback on error).
+
+### Registration Flow (ConversationHandler)
+
+**States:** `FULLNAME → ROLE_CHOICE → TEAM_NAME|TEAM_CODE → END`
+
+1. **FULLNAME**: Validate space-separated first/last name via `validators.validate_full_name()`
+2. **ROLE_CHOICE**: Inline keyboard (Team Leader / Team Member)
+   - **Team Leader path**: Collect team name → generate unique 6-digit code via `team_code.generate_unique_team_code()` → create team and participant in DB
+   - **Team Member path**: Request team code → validate via `validators.validate_team_code()` → check team capacity (MAX_TEAM_SIZE=3) → add to team
+
+**Key checks:**
+- Registration toggle (`queries.is_registration_enabled()`)
+- Existing user detection (`queries.get_participant_by_telegram_id()`)
+- Team capacity enforcement before joining
+
+### Task System
+
+Two parallel ConversationHandlers:
+
+1. **Create Task** (admin only): `/create_task` → title input → description input → save to DB
+2. **Submit Solution** (participants): Inline button → text/file upload → upsert to `task_submissions`
+
+Participants view tasks via inline keyboards (`/tasks`), admin reviews submissions via `/task_submissions <task_id>`.
+
+### Final Project Submission System
+
+ConversationHandler for team final project submission:
+
+**Flow:** `/final` → inline button → URL input (validated) → save to DB → notify all admins
+
+**Features:**
+- Only registered participants in teams can submit
+- **ONE-TIME submission per team** (no updates allowed - enforced in code)
+- **DEADLINE enforcement**: Configurable via `FINAL_SUBMISSION_DEADLINE` in `.env`
+  - Submissions blocked after deadline with user-friendly message
+  - Countdown timer displayed in all final project messages (format: "X дн. Y ч. Z мин.")
+  - Deadline shown in format: "DD.MM.YYYY в HH:MM"
+- Command `/final` shows inline button "📤 Отправить итоговый проект" if not yet submitted
+- If already submitted, shows error message with existing URL
+- If deadline passed, shows "Прием итоговых проектов завершен" message
+- URL validation via `validators.validate_url()` (requires http:// or https://)
+- Automatic notification to all admins with team name, submitter info, and project URL
+- Admin command `/final_projects` shows all submissions with team details
+- No cancel functionality - submission is final once completed
+
+### Admin System
+
+Access control via `context.bot_data['admin_ids']` (loaded from .env `ADMIN_IDS` on startup).
+
+**Admin-only commands:**
+- `/admin` - Export all registration data
+- `/broadcast` - Send message to all registered participants
+- `/toggle_registration` - Enable/disable new registrations
+- `/create_task` - Create assignments
+- `/list_tasks_admin` - View all tasks (including inactive)
+- `/task_submissions <id>` - View submissions for specific task
+- `/final_projects` - View all final project submissions from teams
+
+### Configuration and Logging
+
+**Configuration (`utils/config.py`):**
+- Loads from `.env` file via python-dotenv
+- Required: `BOT_TOKEN`
+- Optional:
+  - `ADMIN_IDS` (comma-separated)
+  - `DATABASE_PATH` (default: `registration.db`)
+  - `LOG_FILE_PATH` (default: `logs/bot.log`)
+  - `FINAL_SUBMISSION_DEADLINE` (format: `YYYY-MM-DD HH:MM`, e.g., `2025-12-22 15:00`)
+- Stored in `application.bot_data['config']` for handler access
+
+**Logging:**
+- Dual output: console (StreamHandler) + rotating file (RotatingFileHandler, 10MB max, 5 backups)
+- Format: `%(asctime)s - %(name)s - %(levelname)s - %(message)s`
+- All handlers log user actions with `get_user_info()` helper (returns "ID:123 (@username) Name")
+
+## Running the Bot
+
+```bash
+# Start bot
+uv run python main.py
+
+# Check logs
+tail -f logs/bot.log
+```
+
+Bot runs in polling mode (`application.run_polling()`). Database initialization happens in `post_init()` callback.
+
+## Important Implementation Details
+
+- **Async everywhere**: All handlers and DB operations use async/await
+- **Team codes**: Exactly 6 digits (e.g., "482917"), normalized by stripping whitespace
+- **Team size limit**: Currently 3 (constant `MAX_TEAM_SIZE` in `handlers/registration.py`)
+- **Error handling**: Global `error_handler()` logs errors and sends user-friendly messages
+- **File uploads**: Task submissions support both text and file attachments (stored as Telegram `file_id`)
+- **Inline keyboards**: Used extensively for user interactions (role selection, task browsing, final project submission)
+- **ConversationHandler pattern**: Each multi-step flow (registration, broadcast, create task, submit task, final project) uses separate ConversationHandler with dedicated states
+- **Database transactions**: Auto-managed via context manager - errors trigger rollback
+- **Final project enforcement**: ONE-TIME submission enforced via DB UNIQUE constraint on team_id and code-level checks in `start_final_submission()`
+
+## Common Development Tasks
+
+### Adding a new database table
+
+1. Update `CREATE_TABLES_SQL` in `database/models.py`
+2. Add query functions in `database/queries.py`
+3. Database auto-initializes on next bot startup
+
+### Adding a new admin command
+
+1. Create handler function in `handlers/admin.py` with admin_ids check:
+   ```python
+   if user_id not in context.bot_data.get('admin_ids', []):
+       return
+   ```
+2. Register in `main.py` via `application.add_handler(CommandHandler(...))`
+
+### Modifying registration flow
+
+Edit `handlers/registration.py` - all validation logic uses functions from `utils/validators.py`. Update state constants if adding new steps.
+
+### Changing team size limit
+
+Modify `MAX_TEAM_SIZE` constant in `handlers/registration.py` (currently 3, README mentions 5 but code uses 3).
